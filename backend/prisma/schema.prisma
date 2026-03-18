@@ -1,0 +1,100 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Group {
+  id        String   @id @default(uuid())
+  name      String
+  jid       String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  targets   OfferTarget[]
+}
+
+model Template {
+  id        String   @id @default(uuid())
+  name      String
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  offers    Offer[]
+}
+
+model Offer {
+  id                String        @id @default(uuid())
+  link              String
+  title             String
+  priceOld          String?
+  priceCurrent      String
+  discount          String?
+  imageUrl          String?
+  category          String?
+  messageComplement String?
+  scheduledAt       DateTime?
+  status            OfferStatus   @default(DRAFT)
+  templateId        String?
+  template          Template?     @relation(fields: [templateId], references: [id])
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  targets           OfferTarget[]
+}
+
+model OfferTarget {
+  id           String        @id @default(uuid())
+  offerId      String
+  offer        Offer         @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  groupId      String
+  group        Group         @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  status       TargetStatus  @default(PENDING)
+  sentAt       DateTime?
+  errorMessage String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([offerId, groupId])
+}
+
+model SystemLog {
+  id        String   @id @default(uuid())
+  level     LogLevel @default(INFO)
+  message   String
+  details   String?
+  createdAt DateTime @default(now())
+}
+
+model Config {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum OfferStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+  ERROR
+}
+
+enum TargetStatus {
+  PENDING
+  SENT
+  ERROR
+}
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+  DEBUG
+}
