@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2, FileText } from 'lucide-react';
+import { Plus, Edit2, Trash2, FileText, AlertTriangle, CheckCircle } from 'lucide-react';
 import api from '../api';
 
 const Templates = () => {
@@ -7,6 +7,13 @@ const Templates = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [formData, setFormData] = useState({ name: '', content: '' });
     const [editingId, setEditingId] = useState(null);
+    const [confirmDeleteDialog, setConfirmDeleteDialog] = useState(null);
+    const [toastMessage, setToastMessage] = useState(null);
+
+    const showToast = (message, type = 'success') => {
+        setToastMessage({ message, type });
+        setTimeout(() => setToastMessage(null), 3000);
+    };
 
     const fetchTemplates = async () => {
         const res = await api.get('/templates');
@@ -19,15 +26,21 @@ const Templates = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (editingId) {
-            await api.put(`/templates/${editingId}`, formData);
-        } else {
-            await api.post('/templates', formData);
+        try {
+            if (editingId) {
+                await api.put(`/templates/${editingId}`, formData);
+                showToast('Template atualizado com sucesso!');
+            } else {
+                await api.post('/templates', formData);
+                showToast('Template criado com sucesso!');
+            }
+            setIsModalOpen(false);
+            setFormData({ name: '', content: '' });
+            setEditingId(null);
+            fetchTemplates();
+        } catch (error) {
+            showToast('Erro ao salvar o template!', 'error');
         }
-        setIsModalOpen(false);
-        setFormData({ name: '', content: '' });
-        setEditingId(null);
-        fetchTemplates();
     };
 
     const handleEdit = (template) => {
@@ -36,10 +49,17 @@ const Templates = () => {
         setIsModalOpen(true);
     };
 
+    const promptDelete = (template) => {
+        setConfirmDeleteDialog(template);
+    };
+
     const handleDelete = async (id) => {
-        if (window.confirm('Tem certeza que deseja excluir este template?')) {
+        try {
             await api.delete(`/templates/${id}`);
+            showToast('Template removido com sucesso!');
             fetchTemplates();
+        } catch (error) {
+            showToast('Erro ao remover o template!', 'error');
         }
     };
 
@@ -63,7 +83,7 @@ const Templates = () => {
                             <h3>{template.name}</h3>
                             <div className="actions">
                                 <button onClick={() => handleEdit(template)} className="icon-btn"><Edit2 size={16} /></button>
-                                <button onClick={() => handleDelete(template)} className="icon-btn delete"><Trash2 size={16} /></button>
+                                <button onClick={() => promptDelete(template)} className="icon-btn delete"><Trash2 size={16} /></button>
                             </div>
                         </div>
                         <pre className="template-preview">{template.content}</pre>
@@ -108,6 +128,34 @@ const Templates = () => {
                             </div>
                         </form>
                     </div>
+                </div>
+            )}
+
+            {confirmDeleteDialog && (
+                <div className="modal-overlay">
+                    <div className="modal glass" style={{ maxWidth: '400px', textAlign: 'center' }}>
+                        <AlertTriangle size={48} color="var(--error)" style={{ marginBottom: '16px' }} />
+                        <h2 style={{ marginBottom: '12px' }}>Excluir Template</h2>
+                        <p style={{ color: 'var(--text-secondary)', marginBottom: '32px' }}>
+                            Tem certeza que deseja excluir o template <strong>{confirmDeleteDialog.name}</strong>? Essa ação é irreversível.
+                        </p>
+                        <div className="modal-actions" style={{ justifyContent: 'center' }}>
+                            <button className="btn btn-secondary" onClick={() => setConfirmDeleteDialog(null)}>Cancelar</button>
+                            <button className="btn btn-primary" style={{ background: 'var(--error)' }} onClick={() => {
+                                handleDelete(confirmDeleteDialog.id);
+                                setConfirmDeleteDialog(null);
+                            }}>
+                                Sim, Excluir
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {toastMessage && (
+                <div className={`toast-alert ${toastMessage.type}`}>
+                    {toastMessage.type === 'success' ? <CheckCircle size={24} /> : <AlertTriangle size={24} />}
+                    <span>{toastMessage.message}</span>
                 </div>
             )}
         </div>

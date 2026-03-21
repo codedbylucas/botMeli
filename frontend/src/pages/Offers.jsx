@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Send, Search, Image as ImageIcon, Layout, Clock, Eye, CheckCircle } from 'lucide-react';
+import { Send, Search, Image as ImageIcon, Layout, Clock, Eye, CheckCircle, AlertTriangle } from 'lucide-react';
 import api from '../api';
 
 const Offers = () => {
@@ -23,6 +23,13 @@ const Offers = () => {
     });
 
     const [preview, setPreview] = useState('');
+    const [toastMessage, setToastMessage] = useState(null);
+    const [showPaywall, setShowPaywall] = useState(false);
+
+    const showToast = (message, type = 'success') => {
+        setToastMessage({ message, type });
+        setTimeout(() => setToastMessage(null), 3000);
+    };
 
     useEffect(() => {
         api.get('/groups').then(res => setGroups(res.data.filter(g => g.active)));
@@ -60,22 +67,54 @@ const Offers = () => {
         }));
     };
 
+    const handlePaywallCheckout = async (planName, amount) => {
+        setLoading(true);
+        try {
+            const res = await api.post('/payments/create-preference', { planName, amount });
+            if (res.data.init_point) {
+                window.location.href = res.data.init_point;
+            } else {
+                showToast('Erro ao gerar link de pagamento.', 'error');
+            }
+        } catch (err) {
+            console.error('Checkout error', err);
+            showToast('Erro ao iniciar checkout. Verifique sua conexão.', 'error');
+        }
+        setLoading(false);
+    };
+
     const handleSubmit = async (e, sendNow = false) => {
         e.preventDefault();
+
+        // Validações
+        if (!formData.link || !formData.title || !formData.priceCurrent) {
+            showToast('Preencha os campos obrigatórios (Link, Título e Preço Atual).', 'error');
+            return;
+        }
+
+        if (formData.groupIds.length === 0) {
+            showToast('Selecione pelo menos um grupo para envio.', 'error');
+            return;
+        }
+
         setLoading(true);
         try {
             const res = await api.post('/offers', formData);
             if (sendNow) {
                 await api.post(`/offers/${res.data.id}/send`);
-                alert('Oferta enviada com sucesso!');
+                showToast('Oferta enviada com sucesso!');
             } else if (formData.scheduledAt) {
-                alert('Oferta agendada com sucesso!');
+                showToast('Oferta agendada com sucesso!');
             } else {
-                alert('Oferta salva como rascunho!');
+                showToast('Oferta salva como rascunho!');
             }
             // Reset form or redirect
         } catch (err) {
-            alert('Erro ao processar oferta');
+            if (err.response?.status === 403) {
+                setShowPaywall(true);
+            } else {
+                showToast(err.response?.data?.error || 'Erro ao processar oferta', 'error');
+            }
         }
         setLoading(false);
     };
@@ -237,6 +276,71 @@ const Offers = () => {
                     </div>
                 </div>
             </form>
+
+            {toastMessage && (
+                <div className={`toast-alert ${toastMessage.type}`}>
+                    {toastMessage.type === 'success' ? <CheckCircle size={24} /> : <AlertTriangle size={24} />}
+                    <span>{toastMessage.message}</span>
+                </div>
+            )}
+
+            {/* Paywall Modal */}
+            {showPaywall && (
+                <div className="modal-overlay">
+                    <div className="modal-content glass" style={{ maxWidth: '700px', textAlign: 'center' }}>
+                        <div className="modal-header" style={{ borderBottom: 'none', justifyContent: 'center' }}>
+                            <h2 style={{ color: '#dc2626', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <AlertTriangle size={24} /> Limite de Envios Atingido!
+                            </h2>
+                        </div>
+                        <div className="modal-body">
+                            <p style={{ marginBottom: '20px', fontSize: '1.1rem' }}>
+                                O período de testes (<strong>5 envios gratuitos</strong>) esgotou.
+                                Escolha um dos planos abaixo para receber o servidor individual e vender sem limites!
+                            </p>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: '15px', marginBottom: '20px' }}>
+                                <div style={{ border: '1px solid var(--border)', padding: '20px', borderRadius: '12px', background: 'var(--surface)' }}>
+                                    <h3 style={{ color: 'var(--primary)' }}>Plano Vitalício</h3>
+                                    <p style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: '15px 0' }}>R$ 100</p>
+                                    <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Acesso permanente ao disparador básico.</p>
+                                    <button
+                                        className="btn btn-secondary"
+                                        style={{ width: '100%', marginTop: '15px' }}
+                                        onClick={() => handlePaywallCheckout('VITALICIO', 100)}
+                                        disabled={loading}
+                                    >
+                                        {loading ? 'Processando...' : 'Contratar Vitalício'}
+                                    </button>
+                                </div>
+                                <div style={{ border: '2px solid var(--primary)', padding: '20px', borderRadius: '12px', background: 'var(--surface)', position: 'relative' }}>
+                                    <div style={{ position: 'absolute', top: '-12px', left: '50%', transform: 'translateX(-50%)', background: 'var(--primary)', color: 'white', padding: '2px 10px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 'bold', whiteSpace: 'nowrap' }}>Recomendado</div>
+                                    <h3 style={{ color: 'var(--primary)' }}>Serviço PRO</h3>
+                                    <p style={{ fontSize: '1.5rem', fontWeight: 'bold', margin: '15px 0' }}>R$ 200</p>
+                                    <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>Servidor blindado + VPS Dedicada e Exclusiva.</p>
+                                    <button
+                                        className="btn btn-primary"
+                                        style={{ width: '100%', marginTop: '15px' }}
+                                        onClick={() => handlePaywallCheckout('PRO_SERVICE', 200)}
+                                        disabled={loading}
+                                    >
+                                        {loading ? 'Processando...' : 'Contratar PRO'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div style={{ border: '1px dashed var(--border)', padding: '15px', borderRadius: '12px', opacity: 0.8 }}>
+                                <h4>🚀 Serviço Automação Total</h4>
+                                <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: '5px 0' }}>Robô de inteligência que pesquisa e dispara sozinho. Em breve por R$ 250.</p>
+                                <button className="btn btn-secondary btn-sm" disabled>Lista de Espera</button>
+                            </div>
+                        </div>
+                        <div className="modal-footer" style={{ borderTop: 'none', justifyContent: 'center' }}>
+                            <button className="btn btn-secondary" onClick={() => setShowPaywall(false)}>Fechar Janela</button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

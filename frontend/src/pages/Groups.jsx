@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2, Check, X } from 'lucide-react';
+import { Plus, Edit2, Trash2, Check, X, AlertTriangle, CheckCircle } from 'lucide-react';
 import api from '../api';
 
 const Groups = () => {
@@ -7,6 +7,13 @@ const Groups = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [formData, setFormData] = useState({ name: '', jid: '', active: true });
     const [editingId, setEditingId] = useState(null);
+    const [confirmDeleteDialog, setConfirmDeleteDialog] = useState(null);
+    const [toastMessage, setToastMessage] = useState(null);
+
+    const showToast = (message, type = 'success') => {
+        setToastMessage({ message, type });
+        setTimeout(() => setToastMessage(null), 3000);
+    };
 
     const fetchGroups = async () => {
         const res = await api.get('/groups');
@@ -19,15 +26,21 @@ const Groups = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (editingId) {
-            await api.put(`/groups/${editingId}`, formData);
-        } else {
-            await api.post('/groups', formData);
+        try {
+            if (editingId) {
+                await api.put(`/groups/${editingId}`, formData);
+                showToast('Grupo atualizado com sucesso!');
+            } else {
+                await api.post('/groups', formData);
+                showToast('Grupo cadastrado com sucesso!');
+            }
+            setIsModalOpen(false);
+            setFormData({ name: '', jid: '', active: true });
+            setEditingId(null);
+            fetchGroups();
+        } catch (error) {
+            showToast('Erro ao salvar o grupo!', 'error');
         }
-        setIsModalOpen(false);
-        setFormData({ name: '', jid: '', active: true });
-        setEditingId(null);
-        fetchGroups();
     };
 
     const handleEdit = (group) => {
@@ -36,10 +49,17 @@ const Groups = () => {
         setIsModalOpen(true);
     };
 
+    const promptDelete = (group) => {
+        setConfirmDeleteDialog(group);
+    };
+
     const handleDelete = async (id) => {
-        if (window.confirm('Tem certeza que deseja excluir este grupo?')) {
+        try {
             await api.delete(`/groups/${id}`);
+            showToast('Grupo removido com sucesso!');
             fetchGroups();
+        } catch (error) {
+            showToast('Erro ao remover o grupo!', 'error');
         }
     };
 
@@ -77,12 +97,14 @@ const Groups = () => {
                                     </span>
                                 </td>
                                 <td className="actions">
-                                    <button onClick={() => handleEdit(group)} className="icon-btn" title="Editar">
-                                        <Edit2 size={18} />
-                                    </button>
-                                    <button onClick={() => handleDelete(group)} className="icon-btn delete" title="Excluir">
-                                        <Trash2 size={18} />
-                                    </button>
+                                    <div style={{ display: 'flex', gap: '8px' }}>
+                                        <button onClick={() => handleEdit(group)} className="icon-btn" title="Editar">
+                                            <Edit2 size={18} />
+                                        </button>
+                                        <button onClick={() => promptDelete(group)} className="icon-btn delete" title="Excluir">
+                                            <Trash2 size={18} />
+                                        </button>
+                                    </div>
                                 </td>
                             </tr>
                         ))}
@@ -127,7 +149,11 @@ const Groups = () => {
                                 <span>Grupo Ativo</span>
                             </div>
                             <div className="modal-actions">
-                                <button type="button" className="btn btn-secondary" onClick={() => setIsModalOpen(false)}>
+                                <button type="button" className="btn btn-secondary" onClick={() => {
+                                    setIsModalOpen(false);
+                                    setEditingId(null);
+                                    setFormData({ name: '', jid: '', active: true });
+                                }}>
                                     Cancelar
                                 </button>
                                 <button type="submit" className="btn btn-primary">
@@ -136,6 +162,34 @@ const Groups = () => {
                             </div>
                         </form>
                     </div>
+                </div>
+            )}
+
+            {confirmDeleteDialog && (
+                <div className="modal-overlay">
+                    <div className="modal glass" style={{ maxWidth: '400px', textAlign: 'center' }}>
+                        <AlertTriangle size={48} color="var(--error)" style={{ marginBottom: '16px' }} />
+                        <h2 style={{ marginBottom: '12px' }}>Excluir Grupo</h2>
+                        <p style={{ color: 'var(--text-secondary)', marginBottom: '32px' }}>
+                            Tem certeza que deseja excluir o grupo <strong>{confirmDeleteDialog.name}</strong>? Essa ação é irreversível.
+                        </p>
+                        <div className="modal-actions" style={{ justifyContent: 'center' }}>
+                            <button className="btn btn-secondary" onClick={() => setConfirmDeleteDialog(null)}>Cancelar</button>
+                            <button className="btn btn-primary" style={{ background: 'var(--error)' }} onClick={() => {
+                                handleDelete(confirmDeleteDialog.id);
+                                setConfirmDeleteDialog(null);
+                            }}>
+                                Sim, Excluir
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {toastMessage && (
+                <div className={`toast-alert ${toastMessage.type}`}>
+                    {toastMessage.type === 'success' ? <CheckCircle size={24} /> : <AlertTriangle size={24} />}
+                    <span>{toastMessage.message}</span>
                 </div>
             )}
         </div>

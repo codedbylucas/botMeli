@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { RefreshCw, LogOut, CheckCircle, AlertCircle, QrCode, Activity } from 'lucide-react';
+import { RefreshCw, LogOut, CheckCircle, AlertCircle, QrCode, Activity, Wifi } from 'lucide-react';
 import api from '../api';
 
 const Connection = () => {
-    const [data, setData] = useState({ status: 'loading', qrCode: null });
+    const [data, setData] = useState({ status: 'disconnected', qrCode: null });
     const [loading, setLoading] = useState(false);
+    const [connecting, setConnecting] = useState(false);
 
     const fetchStatus = async () => {
         try {
@@ -17,19 +18,21 @@ const Connection = () => {
 
     useEffect(() => {
         fetchStatus();
-        const interval = setInterval(fetchStatus, 5000);
+        const interval = setInterval(fetchStatus, 4000);
         return () => clearInterval(interval);
     }, []);
 
-    const handleReconnect = async () => {
-        setLoading(true);
+    const handleConnect = async () => {
+        setConnecting(true);
+        setData({ status: 'loading', qrCode: null });
         try {
             await api.post('/whatsapp/reconnect');
             setTimeout(fetchStatus, 2000);
         } catch (err) {
-            console.error('Error reconnecting', err);
+            console.error('Error connecting', err);
+            setData({ status: 'disconnected', qrCode: null });
         }
-        setLoading(false);
+        setConnecting(false);
     };
 
     const handleLogout = async () => {
@@ -43,51 +46,18 @@ const Connection = () => {
         setLoading(false);
     };
 
-    const handleRefresh = async () => {
-        if (data.status === 'disconnected') {
-            await handleReconnect();
-        } else {
-            await fetchStatus();
-        }
-    };
-
     const getStatusDisplay = () => {
         switch (data.status) {
             case 'ready':
-                return {
-                    icon: CheckCircle,
-                    label: 'Conectado e Pronto',
-                    color: 'var(--success)',
-                    desc: 'O bot está pronto para enviar mensagens.'
-                };
+                return { icon: CheckCircle, label: 'Conectado e Pronto', color: 'var(--success)', desc: 'O bot está pronto para enviar mensagens.' };
             case 'qr':
-                return {
-                    icon: QrCode,
-                    label: 'Aguardando Leitura',
-                    color: 'var(--warning)',
-                    desc: 'Escaneie o QR Code abaixo com seu WhatsApp.'
-                };
+                return { icon: QrCode, label: 'Aguardando Leitura do QR Code', color: 'var(--warning)', desc: 'Escaneie o QR Code abaixo com seu WhatsApp.' };
             case 'authenticated':
-                return {
-                    icon: Activity,
-                    label: 'Autenticado',
-                    color: 'var(--primary)',
-                    desc: 'Sessão iniciada, carregando dados...'
-                };
+                return { icon: Activity, label: 'Autenticado', color: 'var(--primary)', desc: 'Sessão iniciada, carregando dados...' };
             case 'loading':
-                return {
-                    icon: RefreshCw,
-                    label: 'Carregando...',
-                    color: 'var(--text-secondary)',
-                    desc: 'Iniciando o serviço do WhatsApp...'
-                };
+                return { icon: RefreshCw, label: 'Iniciando conexão...', color: 'var(--text-secondary)', desc: 'Aguarde, estamos preparando o QR Code para você.' };
             default:
-                return {
-                    icon: AlertCircle,
-                    label: 'Desconectado',
-                    color: 'var(--error)',
-                    desc: 'A conexão com o WhatsApp foi perdida.'
-                };
+                return { icon: AlertCircle, label: 'Desconectado', color: 'var(--error)', desc: 'Clique em "Conectar WhatsApp" para gerar seu QR Code.' };
         }
     };
 
@@ -103,16 +73,24 @@ const Connection = () => {
 
             <div className="connection-container glass">
                 <div className="status-banner" style={{ backgroundColor: `${status.color}15`, borderLeft: `4px solid ${status.color}` }}>
-                    <StatusIcon size={24} color={status.color} />
+                    <StatusIcon size={24} color={status.color} className={data.status === 'loading' ? 'spin' : ''} />
                     <div className="status-info">
                         <h3>{status.label}</h3>
                         <p>{status.desc}</p>
                     </div>
                     <div className="status-actions">
-                        <button className="btn btn-secondary" onClick={handleRefresh} disabled={loading}>
-                            <RefreshCw size={18} className={loading ? 'spin' : ''} />
-                            {data.status === 'disconnected' ? 'Tentar Reconectar' : 'Atualizar'}
-                        </button>
+                        {data.status === 'disconnected' && (
+                            <button className="btn btn-primary" onClick={handleConnect} disabled={connecting || loading}>
+                                <Wifi size={18} />
+                                {connecting ? 'Conectando...' : 'Conectar WhatsApp'}
+                            </button>
+                        )}
+                        {(data.status === 'qr' || data.status === 'authenticated' || data.status === 'loading') && (
+                            <button className="btn btn-secondary" onClick={fetchStatus} disabled={loading}>
+                                <RefreshCw size={18} />
+                                Atualizar Status
+                            </button>
+                        )}
                         {data.status === 'ready' && (
                             <button className="btn btn-danger" onClick={handleLogout} disabled={loading}>
                                 <LogOut size={18} />
@@ -135,6 +113,24 @@ const Connection = () => {
                                 <li>Aponte a câmera para esta tela</li>
                             </ol>
                         </div>
+                    </div>
+                )}
+
+                {data.status === 'loading' && (
+                    <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                        <RefreshCw size={48} className="spin" color="var(--primary)" style={{ marginBottom: '15px' }} />
+                        <p>Gerando QR Code, aguarde alguns segundos...</p>
+                    </div>
+                )}
+
+                {data.status === 'disconnected' && (
+                    <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                        <AlertCircle size={60} color="var(--error)" style={{ marginBottom: '15px', opacity: 0.5 }} />
+                        <p style={{ marginBottom: '20px' }}>Seu WhatsApp ainda não está conectado.</p>
+                        <button className="btn btn-primary" onClick={handleConnect} disabled={connecting}>
+                            <Wifi size={18} />
+                            {connecting ? 'Conectando...' : 'Clique aqui para Conectar'}
+                        </button>
                     </div>
                 )}
 

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Send, Users, CheckCircle, Activity, ArrowRight } from 'lucide-react';
 import api from '../api';
 
@@ -14,10 +15,30 @@ const StatCard = ({ icon: Icon, label, value, color }) => (
 
 const Dashboard = () => {
     const [stats, setStats] = useState(null);
+    const [toast, setToast] = useState(null);
+    const navigate = useNavigate();
 
     useEffect(() => {
         api.get('/dashboard/stats').then(res => setStats(res.data));
+
+        // Handle payment status from URL
+        const params = new URLSearchParams(window.location.search);
+        const status = params.get('status');
+        if (status === 'success') {
+            setToast({ message: 'Pagamento aprovado! Sua conta Pro está ativa.', type: 'success' });
+            window.history.replaceState({}, document.title, "/");
+        } else if (status === 'failure') {
+            setToast({ message: 'O pagamento não foi concluído. Tente novamente.', type: 'error' });
+            window.history.replaceState({}, document.title, "/");
+        }
     }, []);
+
+    useEffect(() => {
+        if (toast) {
+            const timer = setTimeout(() => setToast(null), 5000);
+            return () => clearTimeout(timer);
+        }
+    }, [toast]);
 
     if (!stats) return <div className="loading">Carregando dashboard...</div>;
 
@@ -55,11 +76,18 @@ const Dashboard = () => {
                 />
             </div>
 
+            {toast && (
+                <div className={`toast-alert ${toast.type}`} style={{ position: 'fixed', bottom: '20px', right: '20px', zIndex: 1000 }}>
+                    {toast.type === 'success' ? <CheckCircle size={24} /> : <Activity size={24} />}
+                    <span>{toast.message}</span>
+                </div>
+            )}
+
             <div className="dashboard-recent-grid">
                 <section className="recent-offers glass card-section">
                     <div className="section-header">
                         <h2>Últimas Ofertas</h2>
-                        <button className="btn btn-secondary btn-sm">Ver todas</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => navigate('/offers')}>Ver todas</button>
                     </div>
                     <div className="recent-list">
                         {stats.recentOffers.map(offer => (
@@ -79,7 +107,7 @@ const Dashboard = () => {
                 <section className="recent-logs glass card-section">
                     <div className="section-header">
                         <h2>Últimos Envios</h2>
-                        <button className="btn btn-secondary btn-sm">Ver logs</button>
+                        <button className="btn btn-secondary btn-sm" onClick={() => navigate('/logs')}>Ver logs</button>
                     </div>
                     <div className="recent-list">
                         {stats.recentLogs.map(log => (
@@ -96,7 +124,7 @@ const Dashboard = () => {
                     </div>
                 </section>
             </div>
-        </div>
+        </div >
     );
 };
 
